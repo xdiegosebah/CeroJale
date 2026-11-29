@@ -1,0 +1,56 @@
+/* Connected CeroJale: keyboard, contrast, reflow and motion support. */
+.cj-app, .cj-dialog { overflow-wrap: anywhere; }
+.cj-app *, .cj-dialog * { min-width: 0; }
+.cj-app button, .cj-app a, .cj-dialog button, .cj-dialog a {
+  min-height: 44px;
+  min-width: 44px;
+  white-space: normal;
+}
+.cj-app input:not([type=checkbox]):not([type=radio]), .cj-app select, .cj-app textarea,
+.cj-dialog input:not([type=checkbox]):not([type=radio]), .cj-dialog select, .cj-dialog textarea {
+  min-height: 44px;
+  font-size: 1rem;
+  border-color: #6b7280;
+}
+.cj-app [aria-invalid=true], .cj-dialog [aria-invalid=true] { border-color: #be123c !important; }
+.cj-app input::placeholder, .cj-dialog input::placeholder, .cj-app textarea::placeholder, .cj-dialog textarea::placeholder {
+  color: #626b79;
+  opacity: 1;
+}
+.cj-app input[type=checkbox], .cj-app input[type=radio],
+.cj-dialog input[type=checkbox], .cj-dialog input[type=radio] {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  accent-color: #1e40af;
+}
+.cj-app label:has(input[type=checkbox]), .cj-app label:has(input[type=radio]),
+.cj-dialog label:has(input[type=checkbox]), .cj-dialog label:has(input[type=radio]) { min-height: 44px; }
+.cj-app .text-xs, .cj-dialog .text-xs { font-size: .875rem; line-height: 1.5; }
+.cj-app :focus-visible, .cj-dialog :focus-visible {
+  outline: 3px solid #1e40af !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white !important;
+}
+.cj-app aside :focus-visible { outline-color: white !important; box-shadow: 0 0 0 3px #1e3a8a !important; }
+.cj-app :focus, .cj-dialog :focus { scroll-margin-block: 6rem; }
+.cj-app main, .cj-app [data-page-content], .cj-dialog { scroll-padding-block: 6rem; }
+.cj-dialog > button { top: 4px; right: 4px; display: flex; align-items: center; justify-content: center; }
+.cj-skip {
+  position: fixed; top: 8px; left: 8px; z-index: 200;
+  padding: 12px 16px; border: 2px solid #1e3a8a; border-radius: 8px;
+  background: white; color: #1e3a8a; font-weight: 700;
+  transform: translateY(-200%);
+}
+.cj-skip:focus { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .cj-app *, .cj-app *::before, .cj-app *::after,
+  .cj-dialog *, .cj-dialog, [data-slot=dialog-overlay] {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .cj-app button, .cj-dialog button, .cj-app input, .cj-dialog input,
+  .cj-app select, .cj-dialog select, .cj-app textarea, .cj-dialog textarea { border: 1px solid ButtonText; }
+  .cj-app [aria-current=page], .cj-app [aria-pressed=true] { border: 3px solid Highlight; }
+}

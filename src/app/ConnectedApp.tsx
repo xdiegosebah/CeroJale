@@ -1,4 +1,6 @@
 import {
+  Children,
+  isValidElement,
   useCallback,
   useEffect,
   useRef,
@@ -21,10 +23,18 @@ import {
   GraduationCap,
   MapPin,
   Monitor,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  CircleHelp,
+  LoaderCircle,
 } from "lucide-react";
 import { supabase, friendlyError } from "../lib/supabase";
 import { CeroJaleMiniSidebar } from "./components/CeroJaleLogo";
-import { DemoModal } from "./components/DemoModal";
+import "../styles/accessibility.css";
+import { DemoModal, DialogFeedbackContext } from "./components/DemoModal";
+import { PasswordField, Confirmation, PageHeading, feedback } from "./components/Usability";
 
 type Role = "student" | "advisor";
 type Profile = { user_id: string; display_name: string; role: Role };
@@ -100,9 +110,9 @@ type Mutate = (
 const field =
   "mt-1.5 w-full rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-normal text-gray-900 outline-none focus:ring-2 focus:ring-blue-400";
 const primary =
-  "rounded-xl bg-[#1E3A8A] px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40";
+  `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 active:bg-blue-950 ${feedback}`;
 const secondary =
-  "rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40";
+  `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-500 bg-white px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-100 active:bg-gray-200 ${feedback}`;
 const panel = "rounded-2xl border border-gray-200 bg-white p-5 shadow-sm";
 const formatDate = (date: string) =>
   new Intl.DateTimeFormat("es-PE", {
@@ -131,16 +141,19 @@ const overlaps = (a: string, b: string) =>
 const ended = (b: Booking) =>
   new Date(b.starts_at).getTime() + 45 * 60_000 <= Date.now();
 function Status({ children }: { children: ReactNode }) {
-  return (
-    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
-      {children}
-    </span>
-  );
+  const text = String(children);
+  const pending = text.includes("Pendiente");
+  const cancelled = text === "Cancelada";
+  const style = pending ? "border-amber-200 bg-amber-50 text-amber-900" : cancelled ? "border-gray-300 bg-gray-100 text-gray-600" : "border-emerald-200 bg-emerald-50 text-emerald-900";
+  return <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${style}`}>
+    {pending ? <Clock size={13} aria-hidden="true" /> : !cancelled && <CheckCircle2 size={13} aria-hidden="true" />}{children}
+  </span>;
 }
 function Label({ children, title }: { children: ReactNode; title: string }) {
+  const required = Children.toArray(children).some(child => isValidElement<{ required?: boolean }>(child) && child.props.required);
   return (
     <label className="block text-xs font-bold text-gray-700">
-      {title}
+      {title}{required && <span aria-hidden="true"> *</span>}
       {children}
     </label>
   );
@@ -175,6 +188,11 @@ function AuthScreen({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(initialError ?? "");
+  const authHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    document.title = `${recovery ? "Nueva contraseña" : mode === "register" ? "Crear cuenta" : mode === "reset" ? "Recuperar cuenta" : "Iniciar sesión"} | CeroJale`;
+    if (mode !== "login" || recovery) authHeading.current?.focus();
+  }, [mode, recovery]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!supabase || busy) return;
@@ -237,7 +255,7 @@ function AuthScreen({
     setConfirmPassword("");
   };
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#003B71] to-[#0072CE] p-4">
+    <main id="contenido" className="cj-app flex min-h-screen items-center justify-center bg-gradient-to-br from-[#003B71] to-[#0072CE] p-4">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
         <header className="bg-[#003B71] p-7 text-center text-white">
           <div className="mx-auto mb-3 w-fit rounded-2xl bg-white p-2">
@@ -250,8 +268,12 @@ function AuthScreen({
             Tu apoyo académico, en un solo lugar
           </p>
         </header>
-        <form onSubmit={submit} className="space-y-4 p-6 sm:p-8">
-          <h2 className="text-xl font-bold text-[#003B71]">
+        <span role="status" className="sr-only">{busy ? "Procesando tu solicitud…" : ""}</span>
+        <form onSubmit={submit} aria-busy={busy} aria-describedby={error ? "auth-error" : undefined} className="space-y-4 p-6 sm:p-8">
+          {mode !== "login" && !recovery && <button type="button" disabled={busy} onClick={() => switchMode("login")} className={secondary}>
+            <ArrowLeft size={17} aria-hidden="true" />Volver al inicio de sesión
+          </button>}
+          <h2 ref={authHeading} tabIndex={-1} className="text-xl font-bold text-[#003B71]">
             {recovery
               ? "Elige una nueva contraseña"
               : mode === "register"
@@ -260,6 +282,7 @@ function AuthScreen({
                   ? "Recupera tu cuenta"
                   : "Inicia sesión"}
           </h2>
+          <p className="text-xs text-gray-600">* Campo obligatorio. Puedes pegar tu contraseña o usar un gestor de contraseñas.</p>
           {!supabase && (
             <p role="alert" className="text-sm text-rose-700">
               Falta configurar Supabase en .env.local.
@@ -304,44 +327,16 @@ function AuthScreen({
             </Label>
           )}
           {(mode !== "reset" || recovery) && (
-            <Label title="Contraseña">
-              <input
-                required
-                minLength={mode === "register" || recovery ? 8 : 1}
-                type="password"
-                autoComplete={
-                  mode === "login" && !recovery
-                    ? "current-password"
-                    : "new-password"
-                }
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={field}
-              />
-            </Label>
+            <PasswordField key={`password-${mode}-${recovery}`} label="Contraseña" value={password} onChange={setPassword}
+              newPassword={mode === "register" || recovery} busy={busy} />
           )}
           {(mode === "register" || recovery) && (
-            <>
-              <Label title="Repite la contraseña">
-                <input
-                  required
-                  minLength={8}
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={field}
-                />
-              </Label>
-              <p className="text-xs text-gray-500">
-                Usa al menos 8 caracteres. Tu contraseña se gestiona con
-                Supabase Auth.
-              </p>
-            </>
+            <PasswordField key={`confirm-${mode}-${recovery}`} label="Repite la contraseña" value={confirmPassword} onChange={setConfirmPassword}
+              newPassword busy={busy} invalid={!!confirmPassword && password !== confirmPassword} />
           )}
           {error && (
             <p
-              role="alert"
+              id="auth-error" role="alert"
               className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800"
             >
               {error}
@@ -356,6 +351,7 @@ function AuthScreen({
             </p>
           )}
           <button disabled={busy || !supabase} className={`${primary} w-full`}>
+            {busy && <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true" />}
             {busy
               ? "Procesando…"
               : recovery
@@ -374,28 +370,26 @@ function AuthScreen({
                 onClick={() =>
                   switchMode(mode === "register" ? "login" : "register")
                 }
-                className="font-bold text-blue-800"
+                className={`${feedback} min-h-11 rounded-lg px-3 font-bold text-blue-800 hover:bg-blue-50`}
               >
                 {mode === "register"
                   ? "Ya tengo una cuenta"
                   : "Crear una cuenta"}
               </button>
               <br />
-              <button
+              {mode !== "reset" && <button
                 type="button"
                 disabled={busy}
-                onClick={() => switchMode(mode === "reset" ? "login" : "reset")}
-                className="text-gray-500"
+                onClick={() => switchMode("reset")}
+                className={`${feedback} min-h-11 rounded-lg px-3 text-gray-600 hover:bg-gray-100`}
               >
-                {mode === "reset"
-                  ? "Volver al inicio de sesión"
-                  : "Olvidé mi contraseña"}
-              </button>
+                Olvidé mi contraseña
+              </button>}
             </div>
           )}
         </form>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -410,10 +404,12 @@ export default function ConnectedApp() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem("cj-auto-refresh") !== "off");
   const generation = useRef(0);
   const mutationLock = useRef(false);
   const [tab, setTab] = useState("catalog");
   const [viewMode, setViewMode] = useState<Role | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     if (!supabase) {
       setInitializing(false);
@@ -533,6 +529,10 @@ export default function ConnectedApp() {
     );
     setTab("catalog");
     void load(userId);
+    return () => { generation.current++; };
+  }, [userId, load]);
+  useEffect(() => {
+    if (!userId || !autoRefresh) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible" && !mutationLock.current)
         void load(userId, true);
@@ -542,11 +542,10 @@ export default function ConnectedApp() {
     };
     window.addEventListener("focus", focus);
     return () => {
-      generation.current++;
       window.clearInterval(timer);
       window.removeEventListener("focus", focus);
     };
-  }, [userId, load]);
+  }, [userId, load, autoRefresh]);
   const mutate: Mutate = async (action, payload) => {
     if (!supabase || !userId || mutationLock.current) return false;
     mutationLock.current = true;
@@ -569,6 +568,11 @@ export default function ConnectedApp() {
       if (error) throw error;
       await load(userId, true);
       setMessage(
+        action === "course_cancel" || action === "cancel" ? "Solicitud cancelada. Ya no ocupa tu calendario." :
+        action === "slot_remove" ? "Horario eliminado de tu disponibilidad." :
+        action === "profile" ? "Perfil docente guardado." :
+        action === "teaching_enable" ? "Modo docente activado. Ya puedes revisar las solicitudes de los cursos que enseñas." :
+        action === "confirm" || action === "course_accept" ? "Asesoría confirmada. El estudiante ya puede verla en su calendario." :
         action === "course_create"
           ? "Solicitud guardada en Mis asesorías y Calendario. Pendiente de que un profesor acepte."
           : action === "book"
@@ -591,7 +595,7 @@ export default function ConnectedApp() {
   };
   if (initializing)
     return (
-      <div className="p-10 text-center text-gray-500">Cargando CeroJale…</div>
+      <main className="cj-app p-10 text-center text-gray-600"><p role="status">Cargando CeroJale…</p></main>
     );
   if (!session || recovery)
     return (
@@ -606,14 +610,14 @@ export default function ConnectedApp() {
     );
   if (!data)
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-8">
+      <main className="cj-app mx-auto max-w-xl space-y-4 p-8">
         <h1 className="text-xl font-bold">Preparando tu cuenta</h1>
-        <p role="alert" className="text-sm text-rose-700">
+        <p role={error ? "alert" : "status"} className={error ? "text-sm text-rose-700" : "text-sm text-gray-600"}>
           {error || "Cargando tu perfil…"}
         </p>
-        <p className="text-sm text-gray-500">
-          Si aún no configuraste las tablas, ejecuta el archivo
-          supabase/setup.sql en el SQL Editor de Supabase.
+        <p className="text-sm text-gray-600">
+          Si la carga no termina, revisa tu conexión y pulsa Volver a intentar.
+          Si continúa el problema, contacta al administrador de CeroJale.
         </p>
         <button
           disabled={loading}
@@ -625,7 +629,7 @@ export default function ConnectedApp() {
         <button className={secondary} onClick={() => void logout()}>
           Cerrar sesión
         </button>
-      </div>
+      </main>
     );
   const advisor = (viewMode ?? data.profile.role) === "advisor";
   const ownAdvisor = data.advisors.find(
@@ -656,9 +660,11 @@ export default function ConnectedApp() {
         { id: "calendar", label: "Calendario", icon: CalendarDays },
       ];
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] md:h-screen md:flex-row md:overflow-hidden">
+    <DialogFeedbackContext.Provider value={error}>
+    <div className="cj-app flex min-h-screen flex-col bg-[#F8FAFC] md:h-screen md:flex-row md:overflow-hidden">
+      <a href="#contenido" className="cj-skip">Saltar al contenido principal</a>
       <aside
-        className={`flex w-full shrink-0 flex-col text-white md:w-64 ${advisor ? "bg-[#4C1D95]" : "bg-[#1E3A8A]"}`}
+        className={`flex w-full shrink-0 flex-col text-white md:w-64 md:overflow-y-auto ${advisor ? "bg-[#4C1D95]" : "bg-[#1E3A8A]"}`}
       >
         <div className="flex items-center gap-3 border-b border-white/10 p-5">
           <div className="rounded-xl bg-white p-1">
@@ -681,38 +687,40 @@ export default function ConnectedApp() {
         </div>
         <div
           className="grid grid-cols-2 gap-2 border-b border-white/10 p-3"
-          aria-label="Modo de uso"
+          role="group" aria-label="Modo de uso"
         >
           <button
             disabled={busy}
             aria-pressed={!advisor}
             onClick={() => switchView("student")}
-            className={`rounded-xl px-2 py-3 text-xs font-bold ${!advisor ? "bg-white text-[#003B71]" : "bg-white/10 text-white"}`}
+            className={`${feedback} flex min-h-11 items-center justify-center gap-1 rounded-xl border-2 px-2 py-3 text-xs font-bold ${!advisor ? "border-emerald-400 bg-white text-[#003B71] shadow-sm" : "border-transparent bg-white/10 text-white hover:bg-white/20"}`}
           >
-            Modo estudiante
+            {!advisor && <Check size={14} aria-hidden="true" />}Modo estudiante
           </button>
           <button
             disabled={busy}
             aria-pressed={advisor}
             onClick={() => switchView("advisor")}
-            className={`rounded-xl px-2 py-3 text-xs font-bold ${advisor ? "bg-white text-purple-900" : "bg-white/10 text-white"}`}
+            className={`${feedback} flex min-h-11 items-center justify-center gap-1 rounded-xl border-2 px-2 py-3 text-xs font-bold ${advisor ? "border-emerald-400 bg-white text-purple-900 shadow-sm" : "border-transparent bg-white/10 text-white hover:bg-white/20"}`}
           >
-            Modo docente
+            {advisor && <Check size={14} aria-hidden="true" />}Modo docente
           </button>
         </div>
-        <nav
+        <nav aria-label="Navegación principal"
           className={`grid ${advisor ? "grid-cols-2" : "grid-cols-3"} gap-1 p-2 md:flex md:flex-1 md:flex-col md:gap-2 md:p-4`}
         >
           {nav.map((item) => (
             <button
               key={item.id}
+              aria-current={currentTab === item.id ? "page" : undefined}
+              disabled={busy}
               onClick={() => {
                 setTab(item.id);
                 setMessage("");
               }}
-              className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-3 text-center text-xs md:flex-row md:justify-start md:gap-3 md:px-3 md:text-left md:text-sm ${currentTab === item.id ? "bg-white font-bold text-[#003B71]" : "text-white/80 hover:bg-white/10"}`}
+              className={`${feedback} flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-l-4 px-1 py-3 text-center text-xs md:flex-row md:justify-start md:gap-3 md:px-3 md:text-left md:text-sm ${currentTab === item.id ? "border-l-emerald-400 bg-white font-bold text-[#003B71] shadow-sm" : "border-l-transparent text-white/80 hover:bg-white/10"}`}
             >
-              <item.icon size={18} />
+              <item.icon size={18} aria-hidden="true" />
               {item.label}
             </button>
           ))}
@@ -726,30 +734,53 @@ export default function ConnectedApp() {
           Cerrar sesión
         </button>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col md:overflow-hidden">
-        <header className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-4">
+      <main id="contenido" tabIndex={-1} className="flex min-w-0 flex-1 flex-col md:overflow-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-4">
           <div>
-            <h1 className="text-lg font-bold text-gray-900">
-              {nav.find((n) => n.id === currentTab)?.label}
-            </h1>
-            <p className="text-xs text-gray-500">
+            <PageHeading title={nav.find((n) => n.id === currentTab)?.label ?? "CeroJale"} />
+            <p className="text-xs text-gray-600">
               Horarios de Lima · Sesiones de 45 minutos
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          {currentTab !== (advisor ? "requests" : "catalog") && <button type="button" disabled={busy} className={secondary}
+            onClick={() => setTab(advisor ? "requests" : "catalog")}>
+            <ArrowLeft size={17} aria-hidden="true" />{advisor ? "Volver a solicitudes" : "Volver a buscar"}
+          </button>}
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-gray-500 bg-white px-3 py-2 text-sm text-gray-700">
+            <input type="checkbox" checked={autoRefresh} onChange={event => {
+              setAutoRefresh(event.target.checked);
+              localStorage.setItem("cj-auto-refresh", event.target.checked ? "on" : "off");
+            }} />Actualización automática
+          </label>
+          <button type="button" className={secondary} onClick={() => setHelpOpen(true)}><CircleHelp size={17} aria-hidden="true" />Ayuda</button>
           <button
             aria-label="Actualizar datos"
             disabled={loading || busy}
             onClick={() => void load(session.user.id)}
             className={secondary}
           >
-            <RefreshCw size={17} />
+            <RefreshCw size={17} className={loading ? "motion-safe:animate-spin" : ""} aria-hidden="true" />
+            <span className="sr-only">{loading ? "Actualizando…" : "Actualizar"}</span>
           </button>
+          </div>
         </header>
-        <div className="flex-1 space-y-5 p-4 sm:p-6 md:overflow-y-auto md:p-8">
+        <span role="status" className="sr-only">{loading ? "Actualizando datos…" : ""}</span>
+        <div data-page-content className="flex-1 space-y-5 p-4 sm:p-6 md:overflow-y-auto md:p-8">
+          {helpOpen && <DemoModal title="Cómo usar CeroJale" onClose={() => setHelpOpen(false)}>
+            <div className="space-y-5 p-6">
+              <h2 className="text-xl font-bold text-[#003B71]">Cómo usar CeroJale</h2>
+              <section><h3 className="font-bold">1. Solicita una asesoría</h3><p className="mt-2 text-sm text-gray-600">En Modo estudiante busca el curso, elige modalidad, fecha y hora de Lima, y escribe tu consulta. En Presencial indica el lugar propuesto. Revisa el resumen antes de guardar.</p></section>
+              <section><h3 className="font-bold">2. Revisa la confirmación</h3><p className="mt-2 text-sm text-gray-600">Pendiente de asignación significa que falta un docente. Confirmada significa que un docente aceptó el horario. Ambas aparecen en Mis asesorías y Calendario.</p></section>
+              <section><h3 className="font-bold">3. Confirma como docente</h3><p className="mt-2 text-sm text-gray-600">Activa Modo docente y selecciona los cursos que enseñas. En Confirmar asesorías verás solicitudes de otras personas para esos cursos. No aparecen tus propias solicitudes: para probar una reserva completa usa dos cuentas distintas.</p></section>
+              <section><h3 className="font-bold">Actualización y accesibilidad</h3><p className="mt-2 text-sm text-gray-600">La casilla Actualización automática permite pausar la recarga de datos cada 15 segundos. Puedes actualizar cuando quieras con Actualizar datos. Usa Tab para recorrer los controles, Enter para activarlos y Escape para cerrar una ventana cuando no esté guardando. Los campos con * son obligatorios. Puedes ampliar el texto y pegar contraseñas o usar un gestor.</p></section>
+              <section><h3 className="font-bold">Cambios y reprogramación</h3><p className="mt-2 text-sm text-gray-600">Puedes cancelar una solicitud pendiente desde Mis asesorías. Para una sesión confirmada, solicita Reprogramar; la fecha original se mantiene hasta que el docente acepte. El pago y el enlace de videollamada se coordinan con el asesor.</p></section>
+            </div>
+          </DemoModal>}
           {error && (
             <div
               role="alert"
-              className="fixed bottom-4 left-4 right-4 z-[100] flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-xl"
+              className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-xl"
             >
               {error}
               <button
@@ -764,14 +795,15 @@ export default function ConnectedApp() {
           {message && (
             <div
               role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+              className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 shadow-sm"
             >
-              {message}
+              <span className="flex items-center gap-2"><CheckCircle2 size={18} className="shrink-0" aria-hidden="true" />{message}</span>
+              <button type="button" onClick={() => setMessage("")} aria-label="Cerrar confirmación" className={`${feedback} rounded-lg px-2 py-1`}>Cerrar</button>
             </div>
           )}
           {busy && (
-            <p role="status" className="text-sm text-blue-700">
-              Guardando…
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+              <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true" />Guardando cambios…
             </p>
           )}
           {!advisor && currentTab === "catalog" && (
@@ -828,7 +860,7 @@ export default function ConnectedApp() {
               calendar
             />
           )}
-          <p className="flex items-center gap-2 text-xs text-gray-500">
+          <p className="flex items-center gap-2 text-xs text-gray-600">
             <ShieldCheck size={14} />
             Los pagos y las videollamadas no están integrados. Coordina esos
             detalles con tu asesor.
@@ -836,6 +868,7 @@ export default function ConnectedApp() {
         </div>
       </main>
     </div>
+    </DialogFeedbackContext.Provider>
   );
 }
 
@@ -922,15 +955,15 @@ function Catalog({
   };
   return (
     <>
-      <div className={`${panel} grid gap-3 sm:grid-cols-3`}>
-        <input
+      <div className={`${panel} grid gap-3 sm:grid-cols-2`}>
+        <Label title="Buscar curso"><input
           aria-label="Buscar curso"
           placeholder="Busca un curso…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={field}
         />
-        <select
+        </Label><Label title="Precio máximo"><select
           aria-label="Precio máximo"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
@@ -939,17 +972,17 @@ function Catalog({
           <option value="25">Hasta S/25</option>
           <option value="30">Hasta S/30</option>
           <option value="35">Hasta S/35</option>
-        </select>
-        <select
-          aria-label="Modalidad"
-          value={modality}
-          onChange={(e) => setModality(e.target.value)}
-          className={field}
-        >
-          <option value="">Todas las modalidades</option>
-          <option>Virtual</option>
-          <option>Presencial</option>
-        </select>
+        </select></Label>
+        <fieldset className="sm:col-span-2">
+          <legend className="mb-2 text-xs font-bold text-gray-700">Modalidad de búsqueda</legend>
+          <div className="flex flex-wrap gap-2">
+            {[{ value: "", label: "Todas" }, { value: "Virtual", label: "Virtual" }, { value: "Presencial", label: "Presencial" }].map(option => <button key={option.value} type="button" aria-pressed={modality === option.value} onClick={() => setModality(option.value)}
+              className={`${feedback} inline-flex min-h-11 items-center gap-2 rounded-xl border-2 px-4 py-2 text-sm font-bold ${modality === option.value ? "border-blue-800 bg-blue-800 text-white shadow-sm" : "border-gray-500 bg-white text-gray-600 hover:border-blue-700 hover:bg-blue-50"}`}>
+              {modality === option.value && <Check size={16} aria-hidden="true" />}{option.label}
+            </button>)}
+            {(search || price !== "35" || modality) && <button type="button" className={secondary} onClick={() => { setSearch(""); setPrice("35"); setModality(""); }}>Limpiar filtros</button>}
+          </div>
+        </fieldset>
       </div>
       <CourseCatalog
         data={data}
@@ -964,7 +997,7 @@ function Catalog({
         Reservar con un profesor
       </h2>
       {!advisors.length ? (
-        <div className={`${panel} py-12 text-center text-gray-500`}>
+        <div className={`${panel} py-12 text-center text-gray-600`}>
           No hay profesores que coincidan con estos filtros. Puedes solicitar un
           curso del catálogo de arriba y elegir tu horario.
         </div>
@@ -983,7 +1016,7 @@ function Catalog({
                     <h2 className="font-bold text-gray-900">
                       {a.display_name}
                     </h2>
-                    <p className="text-xs text-gray-500">{a.specialty}</p>
+                    <p className="text-xs text-gray-600">{a.specialty}</p>
                   </div>
                 </div>
                 <p className="mt-3 flex items-center gap-1 text-xs text-amber-700">
@@ -1018,6 +1051,7 @@ function Catalog({
       )}
       {profile && (
         <DemoModal
+          busy={busy}
           title={`Perfil de ${profile.display_name}`}
           onClose={() => setProfile(null)}
         >
@@ -1026,7 +1060,7 @@ function Catalog({
               <Avatar name={profile.display_name} />
               <h2 className="text-xl font-bold">{profile.display_name}</h2>
             </div>
-            <p className="text-sm text-gray-500">{profile.specialty}</p>
+            <p className="text-sm text-gray-600">{profile.specialty}</p>
             <p className="font-bold text-blue-900">
               {profile.courses.join(" · ")}
             </p>
@@ -1045,7 +1079,7 @@ function Catalog({
                 </div>
               ))
             ) : (
-              <p className="text-sm text-gray-500">Aún no tiene reseñas.</p>
+              <p className="text-sm text-gray-600">Aún no tiene reseñas.</p>
             )}
             <button
               disabled={busy || !freeSlots(data, profile.user_id).length}
@@ -1059,7 +1093,9 @@ function Catalog({
       )}
       {selected && (
         <DemoModal
+          busy={busy}
           title="Reservar asesoría"
+          onBack={() => confirm ? setConfirm(false) : setSelected(null)}
           onClose={() => !busy && setSelected(null)}
         >
           <form
@@ -1188,6 +1224,7 @@ function BookingList({
   advisor?: boolean;
 }) {
   const [status, setStatus] = useState("");
+  const [cancel, setCancel] = useState<Booking | null>(null);
   const [change, setChange] = useState<Booking | null>(null);
   const [newSlot, setNewSlot] = useState("");
   const [review, setReview] = useState<Booking | null>(null);
@@ -1213,7 +1250,7 @@ function BookingList({
         </h2>
       )}
       {!calendar && (
-        <select
+        <Label title="Estado de las asesorías"><select
           aria-label="Filtrar reservas por estado"
           className={`${field} sm:max-w-xs`}
           value={status}
@@ -1223,10 +1260,10 @@ function BookingList({
           {["Pendiente", "Confirmada", "Realizada", "Cancelada"].map((s) => (
             <option key={s}>{s}</option>
           ))}
-        </select>
+        </select></Label>
       )}
       {!list.length ? (
-        <p className={`${panel} py-10 text-center text-gray-500`}>
+        <p className={`${panel} py-10 text-center text-gray-600`}>
           No hay asesorías para mostrar.
         </p>
       ) : (
@@ -1238,7 +1275,7 @@ function BookingList({
             const ownReview = data.reviews.find((r) => r.booking_id === b.id);
             return (
               <article key={b.id} className={panel}>
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="font-bold text-[#1E3A8A]">{b.course}</h2>
                     <p className="text-sm text-gray-600">
@@ -1326,12 +1363,7 @@ function BookingList({
                         <button
                           disabled={busy}
                           className={secondary}
-                          onClick={() =>
-                            void mutate(
-                              b.course_request ? "course_cancel" : "cancel",
-                              { id: b.id },
-                            )
-                          }
+                          onClick={() => setCancel(b)}
                         >
                           {advisor ? "Rechazar" : "Cancelar"}
                         </button>
@@ -1395,8 +1427,15 @@ function BookingList({
           })}
         </div>
       )}
+      {cancel && <Confirmation title={advisor ? "¿Rechazar esta reserva?" : "¿Cancelar esta solicitud?"}
+        description={`${cancel.course} · ${formatDate(cancel.starts_at)}. Dejará de ocupar este horario en el calendario. Para reservar de nuevo tendrás que enviar otra solicitud.`}
+        confirmLabel={advisor ? "Sí, rechazar reserva" : "Sí, cancelar solicitud"} busy={busy}
+        onClose={() => !busy && setCancel(null)} onConfirm={async () => {
+          if (await mutate(cancel.course_request ? "course_cancel" : "cancel", { id: cancel.id })) setCancel(null);
+        }} />}
       {change && (
         <DemoModal
+          busy={busy}
           title="Solicitar reprogramación"
           onClose={() => !busy && setChange(null)}
         >
@@ -1409,7 +1448,7 @@ function BookingList({
             }}
           >
             <h2 className="text-lg font-bold">Elige otro horario</h2>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-600">
               Se mantendrá tu horario actual hasta que el asesor acepte.
             </p>
             {choices.length ? (
@@ -1442,6 +1481,7 @@ function BookingList({
       )}
       {review && (
         <DemoModal
+          busy={busy}
           title="Calificar asesoría"
           onClose={() => !busy && setReview(null)}
         >
@@ -1505,6 +1545,7 @@ function Availability({
   mutate: Mutate;
 }) {
   const [date, setDate] = useState("");
+  const [removing, setRemoving] = useState<Slot | null>(null);
   const [time, setTime] = useState("");
   const [modality, setModality] = useState("Virtual");
   const [location, setLocation] = useState("");
@@ -1533,7 +1574,7 @@ function Availability({
         }}
       >
         <h2 className="font-bold">Publicar horario</h2>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-gray-600">
           Completa primero tus cursos en Mi perfil. Todas las sesiones duran 45
           minutos.
         </p>
@@ -1591,6 +1632,10 @@ function Availability({
           Agregar horario
         </button>
       </form>
+      {removing && <Confirmation title="¿Eliminar este horario?" description={`${formatDate(removing.starts_at)} · ${removing.modality}. Ya no se ofrecerá para nuevas reservas.`}
+        confirmLabel="Sí, eliminar horario" busy={busy} onClose={() => !busy && setRemoving(null)} onConfirm={async () => {
+          if (await mutate("slot_remove", { id: removing.id })) setRemoving(null);
+        }} />}
       <section className="space-y-3">
         <h2 className="font-bold">Mis próximos horarios</h2>
         {slots.length ? (
@@ -1609,7 +1654,7 @@ function Availability({
                   <p className="font-bold text-blue-900">
                     {formatDate(s.starts_at)}
                   </p>
-                  <p className="mt-1 text-sm text-gray-500">
+                  <p className="mt-1 text-sm text-gray-600">
                     {s.modality} · {s.location}
                   </p>
                   {occupied && <Status>Reservado</Status>}
@@ -1617,7 +1662,7 @@ function Availability({
                 <button
                   disabled={busy || occupied}
                   className={secondary}
-                  onClick={() => void mutate("slot_remove", { id: s.id })}
+                  onClick={() => setRemoving(s)}
                 >
                   Eliminar
                 </button>
@@ -1625,7 +1670,7 @@ function Availability({
             );
           })
         ) : (
-          <p className={`${panel} text-sm text-gray-500`}>
+          <p className={`${panel} text-sm text-gray-600`}>
             Todavía no tienes horarios futuros publicados.
           </p>
         )}
@@ -1671,7 +1716,7 @@ function AdvisorProfile({
         <GraduationCap size={24} />
         {enroll ? "Activa tu modo docente" : "Tu perfil docente"}
       </h2>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-600">
         {enroll
           ? "Usa tu misma cuenta para enseñar. Elige los cursos que dominas y completa tu perfil para recibir solicitudes y confirmar asesorías."
           : "Tus cursos determinan qué solicitudes puedes confirmar. Publica horarios virtuales o presenciales para que puedan reservarte."}
@@ -1694,7 +1739,7 @@ function AdvisorProfile({
           {catalog.map((c) => (
             <label
               key={c.name}
-              className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs"
+              className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 p-3 text-xs transition-colors focus-within:ring-2 focus-within:ring-blue-500 ${courses.split("\n").map(v => v.trim()).includes(c.name) ? "border-blue-700 bg-blue-50 font-bold text-blue-900" : "border-gray-500 hover:bg-gray-50"}`}
             >
               <input
                 type="checkbox"
@@ -1800,7 +1845,7 @@ function CourseCatalog({
     <section className="space-y-4" aria-label="Catálogo de cursos">
       <div>
         <h2 className="text-xl font-bold text-[#003B71]">Elige tu curso</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-gray-600">
           {data.courses.length} cursos · S/25–35 por sesión de 45 minutos.
         </p>
         <p className="mt-2 text-sm text-gray-600">
@@ -1828,12 +1873,12 @@ function CourseCatalog({
                 <BookOpen size={22} />
               </div>
               <h3 className="flex-1 font-bold text-[#003B71]">{c.name}</h3>
-              <p className="mt-3 text-xs text-gray-500">
+              <p className="mt-3 text-xs text-gray-600">
                 {c.modalities.join(" · ")}
               </p>
               <p className="my-3 text-xl font-black text-[#1E3A8A]">
                 S/{c.price}{" "}
-                <span className="text-xs font-normal text-gray-500">
+                <span className="text-xs font-normal text-gray-600">
                   / 45 min
                 </span>
               </p>
@@ -1858,14 +1903,16 @@ function CourseCatalog({
           ))}
         </div>
       ) : (
-        <p className={`${panel} text-sm text-gray-500`}>
+        <p className={`${panel} text-sm text-gray-600`}>
           No hay cursos con esos filtros. Prueba otro nombre, precio o
           modalidad.
         </p>
       )}
       {selected && (
         <DemoModal
+          busy={busy}
           title={`Solicitar ${selected.name}`}
+          onBack={() => summary ? setSummary(false) : setSelected(null)}
           onClose={() => !busy && setSelected(null)}
         >
           <form
@@ -1940,7 +1987,7 @@ function CourseCatalog({
               </div>
             ) : (
               <>
-                <p className="text-sm text-gray-500">
+                <p className="text-sm text-gray-600">
                   S/{selected.price} · 45 minutos · Asesor por asignar
                 </p>
                 <Label title="Fecha solicitada">
@@ -1970,7 +2017,7 @@ function CourseCatalog({
                     {selected.modalities.map((m) => (
                       <label
                         key={m}
-                        className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 p-3 text-sm ${method === m ? "border-blue-700 bg-blue-50 font-bold text-blue-900" : "border-gray-200"}`}
+                        className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 p-3 text-sm transition-colors focus-within:ring-2 focus-within:ring-blue-500 ${method === m ? "border-blue-700 bg-blue-50 font-bold text-blue-900" : "border-gray-500"}`}
                       >
                         <input
                           type="radio"
@@ -2000,7 +2047,7 @@ function CourseCatalog({
                       placeholder="Ej.: biblioteca o campus, punto de encuentro"
                       className={field}
                     />
-                    <span className="mt-2 block text-xs font-normal text-gray-500">
+                    <span className="mt-2 block text-xs font-normal text-gray-600">
                       El docente revisará el lugar al confirmar la sesión.
                     </span>
                   </Label>
@@ -2074,12 +2121,12 @@ function CourseInbox({
       <h2 className="text-lg font-bold text-[#003B71]">
         Solicitudes de tus cursos
       </h2>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-600">
         Al aceptar confirmas la fecha, modalidad y tarifa indicada por sesión de
         45 minutos.
       </p>
       {!requests.length && (
-        <p className={`${panel} text-sm text-gray-500`}>
+        <p className={`${panel} text-sm text-gray-600`}>
           No hay solicitudes pendientes para los cursos de tu perfil.
         </p>
       )}
@@ -2116,6 +2163,7 @@ function CourseInbox({
       <h2 className="pt-4 text-lg font-bold text-[#003B71]">Mis sesiones</h2>
       {selected && (
         <DemoModal
+          busy={busy}
           title="Aceptar solicitud de curso"
           onClose={() => !busy && setSelected(null)}
         >
@@ -2148,7 +2196,7 @@ function CourseInbox({
                 className={field}
               />
             </Label>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-600">
               Al confirmar, el estudiante verá tu nombre, el lugar o enlace y el
               estado Confirmada en Mis asesorías y Calendario.
             </p>
@@ -2195,7 +2243,7 @@ function WeekCalendar({ bookings }: { bookings: Booking[] }) {
           <h2 className="text-lg font-bold text-[#003B71]">
             Tu horario semanal
           </h2>
-          <p className="text-xs text-gray-500">
+          <p role="status" aria-live="polite" aria-atomic="true" className="text-xs text-gray-600">
             {week} — {days[6]} · Lima
           </p>
         </div>
@@ -2205,7 +2253,7 @@ function WeekCalendar({ bookings }: { bookings: Booking[] }) {
             aria-label="Semana anterior"
             onClick={() => setWeek(shiftDay(week, -7))}
           >
-            ←
+            <ArrowLeft size={18} aria-hidden="true" />Semana anterior
           </button>
           <button
             className={secondary}
@@ -2218,7 +2266,7 @@ function WeekCalendar({ bookings }: { bookings: Booking[] }) {
             aria-label="Semana siguiente"
             onClick={() => setWeek(shiftDay(week, 7))}
           >
-            →
+            Semana siguiente<ArrowRight size={18} aria-hidden="true" />
           </button>
           {next && (
             <button
@@ -2230,7 +2278,7 @@ function WeekCalendar({ bookings }: { bookings: Booking[] }) {
           )}
         </div>
       </div>
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-gray-600">
         Ámbar: pendiente · Verde: confirmada. Los horarios solicitados requieren
         aceptación del profesor.
       </p>
@@ -2273,7 +2321,7 @@ function WeekCalendar({ bookings }: { bookings: Booking[] }) {
                   </article>
                 ))}
               {!active.some((b) => limaDay(b.starts_at) === day) && (
-                <p className="text-xs text-gray-400">Sin asesorías</p>
+                <p className="text-xs text-gray-600">Sin asesorías</p>
               )}
             </div>
           </div>
